@@ -14,6 +14,7 @@ fixed deposits, deposits and withdrawals, automated interest, and management rep
 - [Demo data and logins](#demo-data-and-logins)
 - [Testing and code quality](#testing-and-code-quality)
 - [CI/CD](#cicd)
+- [Deployment](#deployment)
 - [Database design (ERD)](#database-design-erd)
 - [Screenshots](#screenshots)
 - [Project structure](#project-structure)
@@ -137,12 +138,18 @@ npm run dev
 |----------|---------|---------|
 | `PGHOST` `PGPORT` `PGDATABASE` `PGUSER` `PGPASSWORD` | localhost, 5432, microbanking, postgres | Database connection |
 | `PGSSL` | `false` | `true` for hosted databases such as Railway |
+| `DATABASE_URL` | — | One connection string for hosted databases; takes priority over the `PG*` settings |
 | `JWT_SECRET` | — (required) | Secret used to sign login tokens |
 | `PORT` | `5000` | API port |
 | `CORS_ORIGIN` | `http://localhost:3000` | Comma-separated frontend URLs allowed to call the API |
 | `LOGIN_RATE_LIMIT` | `10` | Failed logins allowed per IP per 15 minutes |
 | `FD_INTEREST_CRON` / `SAVINGS_INTEREST_CRON` | `0 3 * * *` / `30 3 * * *` | When interest jobs run |
 | `INTEREST_CYCLE` | `30 days` | Time between interest credits for each account |
+| `INTEREST_CATCH_UP` | `false` | `true` also credits overdue interest on start-up, for hosts that sleep when idle |
+| `DB_BOOTSTRAP` | `false` | `true` creates the schema on start-up if the database is empty |
+| `ADMIN_PASSWORD` | `admin123` | Admin password set when `DB_BOOTSTRAP` creates the database |
+| `SEED_DEMO` | `false` | `true` loads the demo data once after start-up |
+| `STATIC_DIR` | — | Folder with the built frontend, when Express serves it too |
 | `INTEREST_CRON_DEBUG` | `0` | `1` runs jobs every 10 s with a 1-minute cycle, for demos |
 
 ## Demo data and logins
@@ -168,8 +175,8 @@ Change the admin password after the first login (sidebar → **Change Password**
 
 | Command | Where | What it checks |
 |---------|-------|----------------|
-| `npm test` | backend | 22 HTTP tests: routing, security headers, auth, role checks, validation |
-| `TEST_PGDATABASE=microbanking_test npm test` | backend | + 14-step integration test against a real database (branch → staff → customer → account → transactions → interest → closure) |
+| `npm test` | backend | 25 HTTP tests: routing, security headers, auth, role checks, validation, serving the built frontend |
+| `TEST_PGDATABASE=microbanking_test npm test` | backend | + 15-step integration test against a real database (branch → staff → customer → account → transactions → interest → closure) |
 | `npm run lint` | backend, frontend | ESLint (no warnings allowed) |
 | `npm run typecheck` | frontend | TypeScript strict mode |
 | `npm run test:run` | frontend | Vitest: validation rules, notifications, app render |
@@ -188,12 +195,29 @@ GitHub Actions ([`.github/workflows/ci-cd.yml`](.github/workflows/ci-cd.yml)) ru
 | **Backend** | `npm ci` → ESLint → HTTP tests + integration tests against a PostgreSQL 16 service container built from `database/setup.sql` |
 | **Frontend** | `npm ci` → ESLint → TypeScript check → Vitest → production build |
 | **Docker images** | Builds the `backend` and `frontend` images. On `main` they are **published to GitHub Container Registry** as `ghcr.io/<owner>/<repo>-backend` and `-frontend`, tagged `latest` and with the commit SHA |
+| **Production image** | Builds the root `Dockerfile` that Render deploys, boots it on an empty database, and checks pages, API and logins |
 | **Smoke test** | Starts the whole stack with `docker compose`, then checks the app loads, client-side routes work, the API answers through nginx and the admin can log in |
+
+**Deployment:** Render deploys `main` automatically, but only after every job above passes (`autoDeployTrigger: checksPass`).
 
 Images are only published after the backend and frontend jobs pass. Any server with Docker can deploy a release with
 `docker compose pull && docker compose up -d` (point `image:` at the GHCR images). Dependabot
 ([`.github/dependabot.yml`](.github/dependabot.yml)) opens monthly pull requests for npm and Actions updates, and
 CI tests each one.
+
+## Deployment
+
+The live site is one Docker container on [Render](https://render.com) (root [`Dockerfile`](Dockerfile)), where Express
+serves both the React app and the API, plus a [Neon](https://neon.com) PostgreSQL database. Both use free plans.
+
+1. Create a Neon project and copy its **direct** connection string (connection pooling off).
+2. In Render choose **New → Blueprint** and select this repository. [`render.yaml`](render.yaml) defines everything;
+   paste the connection string when asked for `DATABASE_URL`.
+3. The first start creates the schema and loads the demo data. Render generates `JWT_SECRET` and `ADMIN_PASSWORD`;
+   the admin password is under the service's **Environment** tab.
+
+`GET /api/health` returns the deployed commit as `version`. The free plan sleeps after 15 minutes without visitors, so
+the first page can take about a minute; overdue interest is credited when it wakes.
 
 ## Database design (ERD)
 
@@ -251,6 +275,8 @@ microbanking/
 │       └── styles/              Global styles
 ├── database/                    setup.sql, schema, seed data
 ├── docker/initdb.sh             Creates the database when the Postgres container first starts
+├── Dockerfile                   Production image: Express serves the API and the built frontend
+├── render.yaml                  Render Blueprint for the live site
 ├── docker-compose.yml           Database + API + nginx frontend in one command
 ├── .github/                     CI/CD workflow and Dependabot configuration
 └── docs/                        API reference, Postman collection, database design + ERD, screenshots, report

@@ -10,6 +10,7 @@ router.get('/health', (req, res) => {
     message: 'B-Trust Microbanking System API is running',
     timestamp: new Date().toISOString(),
     environment: config.nodeEnv,
+    version: config.version,
   });
 });
 

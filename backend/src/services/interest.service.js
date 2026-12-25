@@ -65,14 +65,20 @@ const creditDueInterest = async (client, kind) => {
   return { processed, totalInterest, period: processDate };
 };
 
+const INTEREST_LOCK = 720002;
+
 // Batch failures are reported in the result instead of thrown, so a scheduled run never crashes the server
 const runBatch = async (kind, afterCredit = async () => ({})) => {
   console.log(`🚀 Starting ${kind.label} interest processing (cycle: ${config.interest.cycle})...`);
   try {
-    const result = await db.withTransaction(async (client) => ({
-      ...(await creditDueInterest(client, kind)),
-      ...(await afterCredit(client)),
-    }));
+    const result = await db.withTransaction(async (client) => {
+      // One batch at a time: with overlapping instances the second waits, then finds nothing left to credit
+      await client.query('SELECT pg_advisory_xact_lock($1)', [INTEREST_LOCK]);
+      return {
+        ...(await creditDueInterest(client, kind)),
+        ...(await afterCredit(client)),
+      };
+    });
     console.log(`✅ ${kind.label} interest: ${result.processed} credited, LKR ${result.totalInterest.toLocaleString()} total`);
     return { success: true, ...result };
   } catch (error) {

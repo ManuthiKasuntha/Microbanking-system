@@ -131,6 +131,9 @@ const CustomerAccounts: React.FC = () => {
     }
   };
 
+  // Joint accounts have one row per holder
+  const countAccounts = (rows: Account[]) => new Set(rows.map((row) => row.account_id)).size;
+
   const getSortIcon = (column: string) => {
     if (sortBy !== column) {
       return (
@@ -231,7 +234,7 @@ const CustomerAccounts: React.FC = () => {
               <h4>Unique Customers</h4>
               <div className="summary-value">{new Set(accounts.map(acc => acc.customer_id)).size}</div>
               <div className="summary-detail">
-                {accounts.length} Total Accounts
+                {summary.total_accounts} Total Accounts
               </div>
             </div>
           </div>
@@ -289,7 +292,7 @@ const CustomerAccounts: React.FC = () => {
         <div className="list-header">
           <h4>Account Details</h4>
           <span className="results-count">
-            {filteredAccounts.length} of {accounts.length} accounts
+            {countAccounts(filteredAccounts)} of {countAccounts(accounts)} accounts
           </span>
         </div>
 

@@ -162,14 +162,17 @@ const branchAccounts = async (managerId) => {
   );
 
   const accounts = result.rows;
-  const active = accounts.filter((account) => account.account_status === 'Active');
+  // One row per holder, so a joint account appears more than once; the summary must count it once
+  const unique = [...new Map(accounts.map((account) => [account.account_id, account])).values()];
+  const active = unique.filter((account) => account.account_status === 'Active');
   const totalBalance = active.reduce((sum, account) => sum + parseFloat(account.balance), 0);
 
   return {
     accounts,
     summary: {
-      total_accounts: accounts.length,
+      total_accounts: unique.length,
       active_accounts: active.length,
+      closed_accounts: unique.length - active.length,
       total_balance: totalBalance,
       average_balance: active.length > 0 ? totalBalance / active.length : 0,
     },

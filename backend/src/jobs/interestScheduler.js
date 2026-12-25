@@ -2,6 +2,11 @@ const cron = require('node-cron');
 const config = require('../config/env');
 const { processDailyFDInterest, processDailySavingsInterest } = require('../services/interest.service');
 
+const catchUpInterest = async () => {
+  await processDailyFDInterest();
+  await processDailySavingsInterest();
+};
+
 const startInterestSchedulers = () => {
   const { fdCron, savingsCron, debug } = config.interest;
 
@@ -16,4 +21,4 @@ const startInterestSchedulers = () => {
   console.log(`✅ FD interest: '${fdCron}' · Savings interest: '${savingsCron}'`);
 };
 
-module.exports = { startInterestSchedulers };
+module.exports = { startInterestSchedulers, catchUpInterest };
