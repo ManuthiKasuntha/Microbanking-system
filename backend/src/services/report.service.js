@@ -60,4 +60,17 @@ const customerActivity = (startDate, endDate) =>
     [startDate, endDate]
   );
 
-module.exports = { agentTransactions, accountSummaries, activeFixedDeposits, monthlyInterest, customerActivity };
+// The report lists a joint account's transactions under every holder, so its rows cannot simply be added up
+const customerActivityTotals = async (startDate, endDate) =>
+  (
+    await rows(
+      `SELECT COALESCE(SUM(deposit_amount), 0) AS total_deposits,
+              COALESCE(SUM(withdrawal_amount), 0) AS total_withdrawals,
+              COALESCE(SUM(net_value), 0) AS net_balance
+       FROM v_transaction_enriched
+       WHERE time::date BETWEEN $1 AND $2`,
+      [startDate, endDate]
+    )
+  )[0];
+
+module.exports = { agentTransactions, accountSummaries, activeFixedDeposits, monthlyInterest, customerActivity, customerActivityTotals };

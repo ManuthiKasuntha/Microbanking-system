@@ -117,6 +117,8 @@ const Reports: React.FC = () => {
   const [activeFDs, setActiveFDs] = useState<ActiveFDReport[]>([]);
   const [interestSummary, setInterestSummary] = useState<MonthlyInterestSummary[]>([]);
   const [customerActivity, setCustomerActivity] = useState<CustomerActivityReport[]>([]);
+  // Calculated by the API: adding up the rows would count joint accounts once per holder
+  const [customerTotals, setCustomerTotals] = useState<Record<string, unknown>>({});
 
   const reportContentRef = useRef<HTMLDivElement>(null);
   const datePickerRef = useRef<HTMLDivElement>(null);
@@ -193,11 +195,11 @@ const Reports: React.FC = () => {
     },
     customers: {
       count: customerActivity.length,
-      totalDeposits: getTotal(customerActivity, 'total_deposits'),
-      totalWithdrawals: getTotal(customerActivity, 'total_withdrawals'),
-      netFlow: getTotal(customerActivity, 'net_balance'),
+      totalDeposits: parseNumber(customerTotals.total_deposits),
+      totalWithdrawals: parseNumber(customerTotals.total_withdrawals),
+      netFlow: parseNumber(customerTotals.net_balance),
     }
-  }), [agentTransactions, accountSummaries, activeFDs, interestSummary, customerActivity, getTotal]);
+  }), [agentTransactions, accountSummaries, activeFDs, interestSummary, customerActivity, customerTotals, getTotal, parseNumber]);
 
   // All five reports share the same loading and error handling; only the request and target state differ
   const loadReport = useCallback(async <T,>(
@@ -235,7 +237,11 @@ const Reports: React.FC = () => {
         loadReport(() => reportsApi.interestSummary(now.getMonth() + 1, now.getFullYear()), setInterestSummary, 'interest summary');
         break;
       case 'customer-activity':
-        loadReport(() => reportsApi.customerActivity(dateRange), setCustomerActivity, 'customer activity');
+        loadReport(async () => {
+          const response = await reportsApi.customerActivity(dateRange);
+          setCustomerTotals(response.data?.totals ?? {});
+          return response;
+        }, setCustomerActivity, 'customer activity');
         break;
       default:
         break;

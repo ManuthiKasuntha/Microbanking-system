@@ -9,6 +9,8 @@ const assert = require('node:assert/strict');
 const testDb = process.env.TEST_PGDATABASE;
 const skip = !testDb || !testDb.includes('test') ? 'set TEST_PGDATABASE to a *test* database to run' : false;
 if (!skip) {
+  // A hosted connection string in .env would otherwise win over the test database
+  delete process.env.DATABASE_URL;
   process.env.PGDATABASE = testDb;
   for (const key of ['PGHOST', 'PGPORT', 'PGUSER', 'PGPASSWORD']) {
     if (process.env[`TEST_${key}`]) process.env[key] = process.env[`TEST_${key}`];
@@ -152,6 +154,45 @@ describe('banking workflow (integration)', { skip }, () => {
   test('a branch with accounts cannot be deleted', async () => {
     const res = await request(app).delete(`/api/admin/branches/${ctx.branchId}`).set(auth(ctx.admin));
     assert.equal(res.status, 400);
+  });
+
+  test('a joint account counts once in the manager summary and the customer activity totals', async () => {
+    const range = { startDate: '2000-01-01', endDate: '2999-01-01' };
+    const activity = async () =>
+      (await request(app).get('/api/admin/reports/customer-activity').query(range).set(auth(ctx.admin))).body.totals;
+
+    const managerUser = `mgr${unique}`;
+    const manager = await request(app).post('/api/admin/register').set(auth(ctx.admin)).send({
+      role: 'Manager', username: managerUser, password: 'Manager1234', first_name: 'Dilani', last_name: 'Perera',
+      nic: randomNic(), gender: 'Female', date_of_birth: '1985-03-10', branch_id: ctx.branchId, ...contact,
+    });
+    assert.equal(manager.status, 201);
+    const login = await request(app).post('/api/auth/login').send({ username: managerUser, password: 'Manager1234' });
+    const summary = async () =>
+      (await request(app).get('/api/manager/accounts').set(auth(login.body.token))).body.summary;
+
+    const holders = [];
+    for (const first_name of ['Anusha', 'Pradeep']) {
+      const res = await request(app).post('/api/agent/customers/register').set(auth(ctx.agent)).send({
+        first_name, last_name: 'Karunaratne', nic: randomNic(), gender: 'Other', date_of_birth: '1988-05-05', ...contact,
+      });
+      assert.equal(res.status, 201);
+      holders.push(res.body.customer_id);
+    }
+    const plans = (await request(app).get('/api/public/saving-plans')).body.saving_plans;
+    const [summaryBefore, activityBefore] = [await summary(), await activity()];
+
+    const opened = await request(app).post('/api/agent/accounts/create').set(auth(ctx.agent)).send({
+      customer_id: holders[0], joint_holders: [holders[1]], branch_id: ctx.branchId, initial_deposit: 20000,
+      saving_plan_id: plans.find((p) => p.plan_type === 'Joint').saving_plan_id,
+    });
+    assert.equal(opened.status, 201);
+
+    const [summaryAfter, activityAfter] = [await summary(), await activity()];
+    assert.equal(summaryAfter.total_accounts - summaryBefore.total_accounts, 1);
+    assert.equal(summaryAfter.total_balance - summaryBefore.total_balance, 20000);
+    assert.equal(summaryAfter.closed_accounts, 0);
+    assert.equal(activityAfter.total_deposits - activityBefore.total_deposits, 20000);
   });
 
   test('closing an account withdraws the full balance and blocks new transactions', async () => {

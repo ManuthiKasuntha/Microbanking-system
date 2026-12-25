@@ -20,7 +20,12 @@ const interestSummary = asyncHandler(async (req, res) => {
 });
 
 const customerActivity = asyncHandler(async (req, res) => {
-  ok(res, { data: await reportService.customerActivity(req.query.startDate, req.query.endDate) });
+  const { startDate, endDate } = req.query;
+  const [data, totals] = await Promise.all([
+    reportService.customerActivity(startDate, endDate),
+    reportService.customerActivityTotals(startDate, endDate),
+  ]);
+  ok(res, { data, totals });
 });
 
 // The interest dashboards read these objects directly, without the status envelope
