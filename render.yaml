@@ -1,0 +1,31 @@
+# Render Blueprint: one free web service that serves the React app and the API.
+# The database is a free Neon PostgreSQL project; paste its connection string when Render asks for DATABASE_URL.
+services:
+  - type: web
+    name: btrust-microbanking
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: main
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    # Continuous deployment: each push to main goes live only after every GitHub Actions check passes
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      # Admin login for the live site: Render dashboard → Environment
+      - key: ADMIN_PASSWORD
+        generateValue: true
+      - key: DB_BOOTSTRAP
+        value: "true"
+      - key: SEED_DEMO
+        value: "true"
+      - key: INTEREST_CATCH_UP
+        value: "true"
+      - key: TRUST_PROXY
+        value: "1"
+      - key: SUPPRESS_GENERAL_LOGS
+        value: "1"

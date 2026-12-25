@@ -1,14 +1,20 @@
 const { Pool } = require('pg');
 const config = require('../config/env');
 
+const connection = config.db.url
+  ? { connectionString: config.db.url } // SSL comes from the URL's sslmode
+  : {
+      user: config.db.user,
+      host: config.db.host,
+      database: config.db.database,
+      password: config.db.password,
+      port: config.db.port,
+      // SSL only for hosted databases (e.g. Railway)
+      ssl: config.db.ssl ? { rejectUnauthorized: false } : false,
+    };
+
 const pool = new Pool({
-  user: config.db.user,
-  host: config.db.host,
-  database: config.db.database,
-  password: config.db.password,
-  port: config.db.port,
-  // SSL only for hosted databases (e.g. Railway)
-  ssl: config.db.ssl ? { rejectUnauthorized: false } : false,
+  ...connection,
   connectionTimeoutMillis: 10000,
   idleTimeoutMillis: 30000,
   max: 20,
@@ -20,12 +26,8 @@ pool.on('error', (err) => {
 
 const testConnection = async (retries = 5, delay = 10000) => {
   console.log('🔌 Testing database connection...');
-  console.log('📊 Connection details:', {
-    host: config.db.host,
-    database: config.db.database,
-    user: config.db.user,
-    port: config.db.port,
-  });
+  const { host, database, user, port } = pool.options.connectionString ? new pool.Client(pool.options) : config.db;
+  console.log('📊 Connection details:', { host, database, user, port });
 
   for (let attempt = 1; attempt <= retries; attempt++) {
     try {
